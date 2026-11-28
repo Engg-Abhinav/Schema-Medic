@@ -1,0 +1,13 @@
+Order_ID,Customer_Email,Date,Price ($),Order_Status
+ORD-1001,alice.smith@example.com,26/11/2026,"$1,250.50",completed
+ORD-1002,bob.jones@shopmail.org,"Nov 25, 2026",USD 99.00,pending
+ORD-1003,carol.lee@webstore.net,2026-11-24,$45.00,completed
+ORD-1004,dave.kim@domain.io,23/11/2026,"$2,100.75",refunded
+ORD-1005,eve.patel@company.co,"Nov 22, 2026",USD 320.40,cancelled
+ORD-1006,frank.wu@techhub.dev,2026-11-21,$ 185.00,completed
+ORD-1007,grace.lin@retail.com,20/11/2026,"1,050.00",pending
+ORD-1008,henry.cruz@mail.org,"Nov 19, 2026",$79.99,completed
+ORD-1009,iris.chen@cloud.net,18/11/2026,USD 410.25,refunded
+ORD-1010,jack.ross@store.us,2026-11-17,$620.00,pending
+ORD-1011,kate.murphy@biz.com,16/11/2026,"$3,400.10",completed
+ORD-1012,liam.okafor@fast.io,"Nov 15, 2026",USD 15.50,cancelled

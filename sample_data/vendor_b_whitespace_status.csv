@@ -1,0 +1,13 @@
+order_id,customer_email,order_date,amount_usd,status
+" ORD-2001 ","  ALICE.WANG@Example.COM ",2026-11-26,149.99,COMPLETED
+"ORD-2002 ",bob_miller@Shop.org,2026-11-25,85.00,"Cancelled "
+" ORD-2003",CLAIRE.DAVIS@MAIL.NET,2026-11-24,210.50,refund
+ORD-2004,dan.wilson@work.co,2026-11-23,49.95,Pending 
+ORD-2005,"  ",2026-11-22,120.00,completed
+ORD-2006,fiona.clark@store.io,2026-11-21,310.00,  REFUNDED 
+ORD-2007,george.hall@web.com,2026-11-20,-25.00,pending
+ORD-2008," hannah.young@corp.org",2026-11-19,540.25,completed
+ORD-2009,ian.wright@dev.net,2026-11-18,75.50,CANCELLED
+ORD-2010,julia.adams@site.com,2026-11-17,,completed
+ORD-2011,"kevin.baker@mail.org ",2026-11-16,199.00,Refund
+ORD-2012,laura.scott@shop.us,2026-11-15,420.80,PENDING

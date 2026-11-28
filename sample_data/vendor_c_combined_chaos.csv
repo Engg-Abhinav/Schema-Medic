@@ -1,0 +1,13 @@
+Ord_Num,Email_Addr,OrderDt,Total_Amt,OrderState
+" ORD-3001 ",MIKE.TAYLOR@Shop.COM,26/11/2026,"$1,499.99",COMPLETE
+ORD-3002," nina.brown@mail.io ","Nov 25, 2026",USD 250.00,canceled
+ORD-3003,oscar.reed@web.org,2026.11.24,$89.50,refund
+"ORD-3004 ",PAULA.GREEN@BIZ.NET,23/11/2026,"2,300.00",Pending 
+ORD-3005,quinn.bell@tech.co,"Nov 22, 2026",$12.75,completed
+ORD-3006,invalid-email-format,2026-11-21,180.00,completed
+ORD-3007," rachel.kim@store.us ",20/11/2026,USD 640.20,REFUNDED
+ORD-3008,SAM.MORGAN@CLOUD.IO,19/11/2026,"$ 95.00",Cancelled
+ORD-3009,tina.lopez@retail.com,"Nov 18, 2026",315.40,pending
+ORD-3010,,2026.11.17,110.00,completed
+ORD-3011," uma.nair@corp.dev",16/11/2026,"$1,125.00",complete
+ORD-3012,victor.chen@shop.net,"Nov 15, 2026",USD 74.90,refund
