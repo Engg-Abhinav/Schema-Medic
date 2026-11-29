@@ -120,3 +120,23 @@
   - Ran `streamlit.testing.v1.AppTest` across Page 1 → Page 2 → schema/notes editing → Page 3 results → Page 2 navigation (`APPTEST_V2_3PAGE_PASS`, zero exceptions, zero deprecation warnings in `app.py`).
   - Ran local Streamlit server (`http://localhost:8501`) and verified all 3 pages and live Gemini healing run visually in browser (`Page 1 → Page 2 → Page 3` converged `100.0%` in 1 attempt, starfield clearly visible behind glass cards, zero overlapping or hidden elements).
 - **Next Step:** None — SchemaMedic v2 Phases 1–3 finalized, committed, and pushed to `main`.
+
+---
+
+## v2.1: Gemini → Groq Cross-Provider Failover & Live Failover UX — [STATUS: FINALIZED]
+- **Date:** 2026-11-30
+- **Summary:** Added automatic Gemini-first (`gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.5-flash`, 25s timeout, 1 attempt) → Groq cross-provider failover (`llama-3.3-70b-versatile` primary with `llama-3.1-8b-instant` / `openai/gpt-oss-120b` / `qwen/qwen3.8-27b` / `openai/gpt-oss-20b` fallback via stdlib `urllib.request`, zero new dependencies) in `agent.py`. Added `_get_groq_api_key()`, `_format_short_error()`, `_call_groq()`, per-run sticky Groq selection in `meta`, and `model_used` / `failover_events` telemetry. Upgraded `app.py` Page 3 to stream live `🔄 FAILOVER` events into `st.status`, show the `Model:` badge and amber cross-provider failover callout, persist fatal errors in `st.session_state["run_error"]` (suppressing the misleading `"No healing run has been executed yet"` message), and surface a `"🔄 Retry Healing Run"` button. Updated `.env.example`, `BLUEPRINT.md`, and `README.md`. Did not modify `schema.py` or `evaluator.py`.
+- **Files Created/Updated:**
+  - `agent.py`
+  - `app.py`
+  - `.env.example`
+  - `BLUEPRINT.md`
+  - `README.md`
+  - `AI_LOG.md`
+- **Verification:**
+  - Ran `.venv\Scripts\python.exe -m py_compile schema.py evaluator.py agent.py app.py` (exit 0).
+  - Ran simulated failover unit tests: `TEST A` (simulated Gemini 503 → Groq failover emitting exact 503 reason + `"switching to Groq backup"`, hitting 100.0% pass, `model_used` starting with `"Groq"`, `failover_events` populated) and `TEST B` (both providers fail when `GROQ_API_KEY` missing -> clean `RuntimeError`).
+  - Ran live unbuffered CLI test (`task-224`) on `sample_data/vendor_a_dates_currency.csv`: live Gemini models hit `503`/`429`, automatically failed over to `Groq Failover (openai/gpt-oss-120b)`, and healed `12/12` rows (`100.0%` pass, 1 attempt).
+  - Ran Streamlit `AppTest` verifying failover badge + amber callout (`APPTEST A`) and error recovery + `"🔄 Retry Healing Run"` button (`APPTEST B`).
+  - Visually verified Page 3 live failover (`🔄 FAILOVER` events inside `st.status`), `Model: Groq Failover (openai/gpt-oss-120b)` badge, amber failover callout, `12/12` rows cleaned, and all 3 tabs at `http://localhost:8501`.
+- **Next Step:** None — pushed to `main` for Streamlit Community Cloud auto-redeploy.

@@ -36,7 +36,7 @@ Messy CSV + Dynamic Target Pydantic Schema (+ Pipeline Notes)
 - **Language:** Python 3.10+
 - **Data Processing:** `pandas`
 - **Deterministic Validation:** `pydantic` v2 (`OrderRecord` + dynamic `create_model` contracts in `schema.py`)
-- **LLM (Actor & Reflector):** `google-genai` (`gemini-3.8-flash` with `503`/`504`/`429` transient fallback)
+- **LLM (Actor & Reflector):** `google-genai` (`gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.5-flash`) with automatic cross-provider failover to **Groq** (`llama-3.3-70b-versatile` / `llama-3.1-8b-instant` via stdlib `urllib.request`) and transparent live failover telemetry
 - **UI & Hosting:** `streamlit` (3-page wizard + pure-CSS drifting starfield) + `python-dotenv`
 
 ## Project Structure
@@ -68,10 +68,11 @@ schema-medic/
    ```bash
    pip install -r requirements.txt
    ```
-3. **Configure your Gemini API key:**
+3. **Configure your API keys:**
    ```bash
    cp .env.example .env
    # Edit .env and set GEMINI_API_KEY="your_actual_key"
+   # Optionally set GROQ_API_KEY="your_groq_key" for automatic Gemini -> Groq failover
    ```
 4. **Run the Streamlit app:**
    ```bash
@@ -81,4 +82,4 @@ schema-medic/
 ## Free Deployment (Streamlit Community Cloud)
 1. Push this repository to GitHub (`.env` is git-ignored).
 2. On [share.streamlit.io](https://share.streamlit.io), select the repository, `main` branch, and `app.py`.
-3. Under **Advanced settings → Secrets**, add `GEMINI_API_KEY = "your_actual_key"` and click **Deploy**.
+3. Under **Advanced settings → Secrets**, add `GEMINI_API_KEY = "your_actual_key"` (and optionally `GROQ_API_KEY = "your_groq_key"`) and click **Deploy**.

@@ -202,12 +202,21 @@ CUSTOM_CSS = """
     background: rgba(6, 182, 212, 0.12); border-left: 3px solid #22D3EE;
     color: #E0F2FE; border-radius: 8px; padding: 0.65rem 0.85rem; margin-top: 0.65rem; font-size: 0.9rem;
   }
+  .amber-callout {
+    background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.42);
+    border-left: 4px solid #F59E0B; color: #FDE68A;
+    border-radius: 12px; padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.88rem; line-height: 1.45;
+  }
+  .telemetry-head {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 0.6rem; margin: 0.25rem 0 0.75rem 0;
+  }
 </style>
 """
 
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
-STAGE_ICONS = {"actor": "🧠", "evaluator": "🧪", "reflector": "🪞", "done": "🏁"}
+STAGE_ICONS = {"actor": "🧠", "evaluator": "🧪", "reflector": "🪞", "failover": "🔄", "done": "🏁"}
 
 
 def _init_state() -> None:
@@ -230,6 +239,7 @@ def _init_state() -> None:
         "trigger_run": False,
         "result": None,
         "run_input_df": None,
+        "run_error": "",
     }
     for key, val in defaults.items():
         if key not in st.session_state:
@@ -468,6 +478,8 @@ def _render_page_2() -> None:
             st.session_state["schema_rows"] = cleaned_rows
             st.session_state["pipeline_notes"] = pipeline_notes
             st.session_state["max_retries"] = max_retries
+            st.session_state["run_error"] = ""
+            st.session_state["result"] = None
             st.session_state["trigger_run"] = True
             st.session_state["step"] = 3
             st.rerun()
@@ -478,6 +490,7 @@ def _reset_wizard() -> None:
     st.session_state["step"] = 1
     st.session_state["result"] = None
     st.session_state["run_input_df"] = None
+    st.session_state["run_error"] = ""
     st.session_state["trigger_run"] = False
     st.session_state["schema_source"] = "Default E-Commerce Schema (OrderRecord)"
     st.session_state["schema_rows"] = get_default_schema_rows()
@@ -494,6 +507,7 @@ def _render_page_3() -> None:
 
     if st.session_state.get("trigger_run"):
         st.session_state["trigger_run"] = False
+        st.session_state["run_error"] = ""
         input_df = st.session_state["raw_df"].copy()
         model_cls = build_dynamic_model(schema_rows)
         schema_desc = build_schema_description(schema_rows, pipeline_notes)
@@ -526,15 +540,31 @@ def _render_page_3() -> None:
                         expanded=True,
                     )
             except Exception as exc:
+                st.session_state["result"] = None
+                st.session_state["run_error"] = str(exc)
                 status_box.update(label="Agent execution failed.", state="error", expanded=True)
-                st.error(f"Execution error: {exc}")
 
     res = st.session_state.get("result")
+    run_error = st.session_state.get("run_error", "")
     if res:
         retries_used = max(res["attempts_used"] - 1, 0)
         rows_cleaned = len(res["cleaned_df"]) if res["cleaned_df"] is not None else 0
+        model_used = str(res.get("model_used") or "Gemini (gemini-3.8-flash)")
+        failover_events = res.get("failover_events") or []
 
-        st.markdown("### Pipeline Telemetry")
+        st.markdown(
+            f'<div class="telemetry-head"><h3 style="margin:0;">Pipeline Telemetry</h3>'
+            f'<span class="glow-pill">Model: {html.escape(model_used)}</span></div>',
+            unsafe_allow_html=True,
+        )
+        if failover_events:
+            reasons_html = "; ".join(html.escape(evt) for evt in failover_events)
+            st.markdown(
+                f'<div class="amber-callout"><strong>Automatic Cross-Provider Failover:</strong> '
+                f'Gemini was skipped ({reasons_html}). Healing run completed via <strong>{html.escape(model_used)}</strong>.</div>',
+                unsafe_allow_html=True,
+            )
+
         c1, c2, c3, c4 = st.columns(4)
         cards = [
             (c1, "First-Attempt Pass Rate", f"{res['first_attempt_pass_rate']:.1f}%"),
@@ -596,6 +626,12 @@ def _render_page_3() -> None:
             )
             with st.expander("Target Schema Contract Used"):
                 st.code(build_schema_description(schema_rows, pipeline_notes), language="text")
+    elif run_error:
+        st.error(f"Execution failed: {run_error}")
+        if st.button("🔄 Retry Healing Run", type="primary", width="stretch"):
+            st.session_state["run_error"] = ""
+            st.session_state["trigger_run"] = True
+            st.rerun()
     else:
         st.info("No healing run has been executed yet. Configure your target schema on Step 2 and run SchemaMedic.")
 
@@ -603,6 +639,7 @@ def _render_page_3() -> None:
     nav_left, _, nav_right = st.columns([1.4, 1.2, 1.4])
     with nav_left:
         if st.button("← Edit Schema & Rerun", width="stretch"):
+            st.session_state["run_error"] = ""
             st.session_state["step"] = 2
             st.rerun()
     with nav_right:

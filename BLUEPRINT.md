@@ -80,14 +80,14 @@ SchemaMedic is a **bounded, self-reflective coding agent** (specifically, a boun
 | **Language** | Python 3.10+ | Core language for the agent, sandbox, and UI |
 | **Data Processing** | `pandas` | DataFrame ingestion, transformation, and CSV export |
 | **Deterministic Validator** | `pydantic` | Strict row-by-row schema, type, and constraint validation |
-| **LLM (Actor & Reflector)** | `google-genai` (`gemini-3.8-flash`) | Generates cleaning functions and error reflections (free tier via Google AI Studio) |
+| **LLM (Actor & Reflector)** | `google-genai` (`gemini-3.8-flash`) + Groq backup (`llama-3.3-70b-versatile`) | Gemini-first code/reflection generation with automatic Groq cross-provider failover via stdlib `urllib` |
 | **UI & Cloud Hosting** | `streamlit` + Streamlit Community Cloud | Interactive web dashboard and 100% free public hosting |
 
 **Core Constraints:**
 * **Lean Backend:** Keep core backend modules (`schema.py`, `evaluator.py`, `agent.py`) clean, modular, and readable. The ~350-line budget no longer restricts the v2 multi-page `app.py` UI/CSS.
 * **Zero Over-Engineering:** No external databases, message queues, or heavy agent frameworks.
 * **Pure-CSS Visuals (No JS/Iframe Overlays):** In `app.py`, implement the space/starfield aesthetic using a pure-CSS drifting starfield background. JS `<canvas>` overlays, `st.components.v1.html`, and `st.iframe` are explicitly banned.
-* **Secrets Hygiene:** Never hardcode API keys. Read `GEMINI_API_KEY` from `st.secrets["GEMINI_API_KEY"]` with a fallback to `os.getenv("GEMINI_API_KEY")` for local runs.
+* **Secrets Hygiene:** Never hardcode API keys. Read `GEMINI_API_KEY` (required primary) and optional `GROQ_API_KEY` (cross-provider failover) from `st.secrets` with a fallback to `os.getenv(...)` via `python-dotenv` for local runs.
 
 ---
 
@@ -150,8 +150,11 @@ Provide 3–5 small, realistic messy CSV files (10–25 rows each) so visitors c
   * `errors: list[str]` (exact runtime exception or top 3–5 formatted row validation errors, e.g., `Row 4: amount_usd='$1,200' is not a valid float`)
   * `cleaned_df: pd.DataFrame | None`
 
-### 7.4 `agent.py` — Reflexion Loop (Actor + Reflector + Memory)
-* **Model:** `gemini-3.8-flash` via `google-genai`.
+### 7.4 `agent.py` — Reflexion Loop (Actor + Reflector + Cross-Provider Failover)
+* **Primary + Failover Providers:**
+  * Primary: `gemini-3.8-flash` via `google-genai` (`FALLBACK_MODELS`: `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.5-flash`) with a snappy 25s HTTP timeout (`attempts=1`) so stalled endpoints never freeze the UI.
+  * Cross-Provider Backup: Automatic failover to Groq (`llama-3.3-70b-versatile`, secondary `llama-3.1-8b-instant`) using stdlib `urllib.request` (zero new dependencies) when all Gemini models fail or `GEMINI_API_KEY` is missing.
+  * Transparent `failover` live events via `_emit(on_event, "failover", ...)` reporting exact short failure reasons.
 * **Actor (`generate_cleaning_code`):**
   * Inputs: Target schema description (default or dynamic `build_schema_description`), column list + first 5 rows of messy CSV, and accumulated `memory` lessons.
   * Output constraint: Return *only* valid Python code defining `def clean_data(df: pd.DataFrame) -> pd.DataFrame:`.
@@ -159,11 +162,11 @@ Provide 3–5 small, realistic messy CSV files (10–25 rows each) so visitors c
   * Triggered only when `evaluator.py` reports `passed == False`.
   * Inputs: The failed `clean_data(df)` code + exact `errors` from the Evaluator.
   * Output constraint: Return a concise **1–2 sentence actionable rule** describing the root cause and how to fix it on the next attempt.
-* **Loop Controller (`run_reflexion_pipeline` + v2 streaming updates):**
+* **Loop Controller (`run_reflexion_pipeline`):**
   * Maintains `memory: list[str]` and `history: list[dict]` (storing attempt number, code, pass rate, errors, and reflection lesson).
   * Runs up to `max_retries` (default `5`, configurable `3–5`), stopping immediately once `pass_rate == 100.0`.
-  * Supports streaming/callback updates and custom `schema_rows` / `pipeline_notes` (Phase 2).
-  * Returns the full run trace, final cleaned DataFrame, final script, and summary metrics (`first_attempt_pass_rate`, `final_pass_rate`, `retries_used`).
+  * Supports streaming/callback updates (`actor`, `evaluator`, `reflector`, `failover`, `done`) and custom `model_cls` / `schema_desc`.
+  * Returns the full run trace, final cleaned DataFrame, final script, summary metrics, `model_used`, and `failover_events`.
 
 ### 7.5 `app.py` — v2 3-Page Streamlit Wizard & Pure-CSS Starfield UI
 * **Visual Layer:** Pure-CSS drifting starfield background and frosted glass cards. JS `<canvas>` overlays, `st.components.v1.html`, and `st.iframe` are explicitly banned.
