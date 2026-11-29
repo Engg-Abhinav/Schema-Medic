@@ -13,35 +13,26 @@ st.set_page_config(page_title="SchemaMedic — Self-Healing Data Agent", page_ic
 
 CUSTOM_CSS = """
 <style>
-  html {
-    background: #060B19 !important;
+  [data-testid="stAppViewContainer"] {
+    background-color: #060B19;
     background-image:
-      radial-gradient(circle at 15% 18%, rgba(16, 185, 129, 0.16), transparent 40%),
-      radial-gradient(circle at 85% 14%, rgba(6, 182, 212, 0.16), transparent 42%),
-      radial-gradient(circle at 52% 86%, rgba(59, 130, 246, 0.12), transparent 46%) !important;
-    background-size: 140% 140% !important;
-    background-attachment: fixed !important;
+      radial-gradient(circle at 14% 18%, rgba(16, 185, 129, 0.20), transparent 38%),
+      radial-gradient(circle at 86% 14%, rgba(6, 182, 212, 0.18), transparent 40%),
+      radial-gradient(circle at 52% 88%, rgba(59, 130, 246, 0.14), transparent 44%),
+      linear-gradient(rgba(34, 211, 238, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(34, 211, 238, 0.045) 1px, transparent 1px);
+    background-size: 160% 160%, 160% 160%, 160% 160%, 44px 44px, 44px 44px;
+    background-attachment: fixed;
     animation: auroraShift 18s ease-in-out infinite alternate;
-    color: #F8FAFC;
   }
   @keyframes auroraShift {
-    0% { background-position: 0% 0%, 100% 0%, 50% 100%; }
-    100% { background-position: 20% 15%, 80% 25%, 40% 80%; }
+    0% { background-position: 0% 0%, 100% 0%, 50% 100%, 0 0, 0 0; }
+    100% { background-position: 24% 18%, 76% 24%, 38% 78%, 0 0, 0 0; }
   }
-  body, #root, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
-    background: transparent !important;
-  }
-  #root {
-    position: relative !important;
-    z-index: 1 !important;
-  }
-  #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
-    visibility: hidden; height: 0; overflow: hidden;
-  }
-  [data-testid="stSidebar"], section[data-testid="stSidebar"] {
-    position: relative !important;
-    z-index: 2 !important;
-    background: rgba(15, 23, 42, 0.78) !important;
+  [data-testid="stHeader"] { background: transparent; }
+  footer { visibility: hidden; }
+  section[data-testid="stSidebar"] {
+    background: rgba(15, 23, 42, 0.78);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-right: 1px solid rgba(34, 211, 238, 0.18);
@@ -55,6 +46,12 @@ CUSTOM_CSS = """
     padding: 1.5rem 1.8rem;
     margin-bottom: 1.25rem;
     box-shadow: 0 10px 36px rgba(6, 182, 212, 0.10);
+    transition: transform 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
+  }
+  .hero-banner:hover {
+    transform: translateY(-2px);
+    border-color: rgba(34, 211, 238, 0.55);
+    box-shadow: 0 14px 38px rgba(16, 185, 129, 0.16);
   }
   .hero-title {
     margin: 0;
@@ -77,6 +74,11 @@ CUSTOM_CSS = """
     background: rgba(16, 185, 129, 0.14);
     border: 1px solid rgba(34, 211, 238, 0.38);
     box-shadow: 0 0 14px rgba(16, 185, 129, 0.22);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .glow-pill:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 20px rgba(34, 211, 238, 0.42);
   }
   .glass-card, .metric-card, .attempt-card {
     background: rgba(15, 23, 42, 0.62);
@@ -91,7 +93,26 @@ CUSTOM_CSS = """
   .glass-card:hover, .metric-card:hover, .attempt-card:hover {
     transform: translateY(-3px);
     border-color: rgba(16, 185, 129, 0.55);
-    box-shadow: 0 12px 28px rgba(6, 182, 212, 0.14);
+    box-shadow: 0 12px 28px rgba(6, 182, 212, 0.16);
+  }
+  [data-testid="stButton"] button, [data-testid="stDownloadButton"] button {
+    border-radius: 12px;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  [data-testid="stButton"] button:hover, [data-testid="stDownloadButton"] button:hover {
+    transform: translateY(-2px);
+    border-color: rgba(34, 211, 238, 0.8);
+    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.28);
+  }
+  [data-testid="stTabs"] button[role="tab"] {
+    border-radius: 10px 10px 0 0;
+    transition: color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+  }
+  [data-testid="stTabs"] button[role="tab"]:hover {
+    background: rgba(34, 211, 238, 0.10);
+    color: #34D399;
+    transform: translateY(-1px);
   }
   .metric-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: #94A3B8; }
   .metric-value { font-size: 1.75rem; font-weight: 700; color: #F8FAFC; margin-top: 0.2rem; }
@@ -116,140 +137,7 @@ CUSTOM_CSS = """
 </style>
 """
 
-PARTICLE_CANVAS_JS = """
-<script>
-(function() {
-  try {
-    const doc = window.parent.document;
-    const win = window.parent;
-    const STYLE_ID = "schemamedic-layer-fix";
-    let layerStyle = doc.getElementById(STYLE_ID);
-    if (!layerStyle) {
-      layerStyle = doc.createElement("style");
-      layerStyle.id = STYLE_ID;
-      doc.head.appendChild(layerStyle);
-    }
-    layerStyle.textContent = `
-      html {
-        background: #060B19 !important;
-        background-image:
-          radial-gradient(circle at 15% 18%, rgba(16, 185, 129, 0.16), transparent 40%),
-          radial-gradient(circle at 85% 14%, rgba(6, 182, 212, 0.16), transparent 42%),
-          radial-gradient(circle at 52% 86%, rgba(59, 130, 246, 0.12), transparent 46%) !important;
-        background-size: 140% 140% !important;
-        background-attachment: fixed !important;
-      }
-      body, #root, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] { background: transparent !important; }
-      #root { position: relative !important; z-index: 1 !important; }
-      [data-testid="stSidebar"] { position: relative !important; z-index: 2 !important; }
-    `;
-
-    const CANVAS_ID = "schemamedic-constellation-canvas";
-    if (doc.getElementById(CANVAS_ID)) return;
-
-    const canvas = doc.createElement("canvas");
-    canvas.id = CANVAS_ID;
-    Object.assign(canvas.style, {
-      position: "fixed",
-      inset: "0",
-      width: "100vw",
-      height: "100vh",
-      pointerEvents: "none",
-      zIndex: "0"
-    });
-    doc.body.prepend(canvas);
-
-    const ctx = canvas.getContext("2d");
-    let width = canvas.width = win.innerWidth;
-    let height = canvas.height = win.innerHeight;
-    const mouse = { x: -9999, y: -9999, active: false };
-
-    win.addEventListener("resize", () => {
-      width = canvas.width = win.innerWidth;
-      height = canvas.height = win.innerHeight;
-    });
-    win.addEventListener("mousemove", (e) => {
-      mouse.x = e.clientX;
-      mouse.y = e.clientY;
-      mouse.active = true;
-    });
-    win.addEventListener("mouseleave", () => { mouse.active = false; });
-
-    const particles = Array.from({ length: 65 }, (_, i) => ({
-      x: Math.random() * width,
-      y: Math.random() * height,
-      vx: (Math.random() - 0.5) * 0.55,
-      vy: (Math.random() - 0.5) * 0.55,
-      r: 1.4 + Math.random() * 1.8,
-      color: i % 2 === 0 ? "16, 185, 129" : "34, 211, 238"
-    }));
-
-    function draw() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (mouse.active) {
-        const grad = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 220);
-        grad.addColorStop(0, "rgba(16, 185, 129, 0.14)");
-        grad.addColorStop(0.5, "rgba(34, 211, 238, 0.06)");
-        grad.addColorStop(1, "rgba(6, 11, 25, 0)");
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
-
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-        if (mouse.active) {
-          const dx = mouse.x - p.x;
-          const dy = mouse.y - p.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 170 && dist > 1) {
-            p.x += dx * 0.012;
-            p.y += dy * 0.012;
-          }
-        }
-        p.x += p.vx;
-        p.y += p.vy;
-        if (p.x < 0 || p.x > width) p.vx *= -1;
-        if (p.y < 0 || p.y > height) p.vy *= -1;
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${p.color}, 0.78)`;
-        ctx.fill();
-
-        for (let j = i + 1; j < particles.length; j++) {
-          const q = particles[j];
-          const d = Math.hypot(p.x - q.x, p.y - q.y);
-          if (d < 125) {
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(q.x, q.y);
-            ctx.strokeStyle = `rgba(34, 211, 238, ${(1 - d / 125) * 0.22})`;
-            ctx.lineWidth = 0.85;
-            ctx.stroke();
-          }
-        }
-        if (mouse.active) {
-          const md = Math.hypot(p.x - mouse.x, p.y - mouse.y);
-          if (md < 165) {
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(mouse.x, mouse.y);
-            ctx.strokeStyle = `rgba(16, 185, 129, ${(1 - md / 165) * 0.42})`;
-            ctx.lineWidth = 1.0;
-            ctx.stroke();
-          }
-        }
-      }
-      win.requestAnimationFrame(draw);
-    }
-    draw();
-  } catch (err) {}
-})();
-</script>
-"""
-
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
-st.iframe(PARTICLE_CANVAS_JS, height=1)
 
 st.markdown(
     """
