@@ -2,27 +2,32 @@
 
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
+from pydantic import BaseModel
 
 from evaluator import evaluate_script
-from schema import get_schema_description
+from schema import OrderRecord, get_schema_description
 
 MODEL_NAME = "gemini-3.8-flash"
 FALLBACK_MODELS = (MODEL_NAME, "gemini-3.6-flash", "gemini-3.5-flash")
 
 
 def _generate(client: genai.Client, prompt: str) -> str:
-    """Call primary Gemini model, falling back only on transient 503/429 errors."""
+    """Call primary Gemini model, falling back only on transient 503/504/429 or timeout errors."""
     for idx, model in enumerate(FALLBACK_MODELS):
         try:
             return client.models.generate_content(model=model, contents=prompt).text or ""
         except Exception as exc:
-            if idx == len(FALLBACK_MODELS) - 1 or ("503" not in str(exc) and "429" not in str(exc)):
+            err = f"{type(exc).__name__}: {exc}"
+            is_transient = any(code in err for code in ("503", "504", "429", "DEADLINE_EXCEEDED", "Timeout"))
+            if idx == len(FALLBACK_MODELS) - 1 or not is_transient:
                 raise
     return ""
 
@@ -48,8 +53,20 @@ def _strip_markdown(text: str) -> str:
     return match.group(1).strip() if match else cleaned
 
 
-def generate_cleaning_code(client: genai.Client, raw_df: pd.DataFrame, memory: list[str]) -> str:
+def _emit(on_event: Callable[[str, str], None] | None, stage: str, message: str) -> None:
+    """Safely emit a live progress event when an on_event callback is provided."""
+    if on_event is not None:
+        on_event(stage, message)
+
+
+def generate_cleaning_code(
+    client: genai.Client,
+    raw_df: pd.DataFrame,
+    memory: list[str],
+    schema_desc: str | None = None,
+) -> str:
     """Actor: generate def clean_data(df) -> pd.DataFrame from schema, sample rows, and memory."""
+    target_schema = schema_desc if schema_desc else get_schema_description()
     lessons = "\n".join(f"- {rule}" for rule in memory) if memory else "None yet."
     prompt = (
         "You are an expert Python data engineer.\n"
@@ -57,8 +74,8 @@ def generate_cleaning_code(client: genai.Client, raw_df: pd.DataFrame, memory: l
         "Constraints:\n"
         "1. Allowed imports ONLY: pandas (pd), re, datetime, math. Do NOT import any other module.\n"
         "2. Return a DataFrame containing ONLY the exact target schema columns with clean types and values.\n"
-        "3. Drop rows only if critical required fields (like email or amount) are missing or unrecoverable.\n"
-        f"\n{get_schema_description()}\n"
+        "3. Drop rows only if critical required fields are missing or unrecoverable.\n"
+        f"\n{target_schema}\n"
         f"\nInput Columns: {list(raw_df.columns)}\n"
         f"First 5 Raw Rows (CSV):\n{raw_df.head(5).to_csv(index=False)}"
         f"\nShort-Term Memory Lessons (MUST follow):\n{lessons}\n"
@@ -79,19 +96,41 @@ def generate_reflection(client: genai.Client, failed_code: str, errors: list[str
     return _generate(client, prompt).strip()
 
 
-def run_reflexion_pipeline(raw_df: pd.DataFrame, max_retries: int = 5) -> dict[str, Any]:
+def run_reflexion_pipeline(
+    raw_df: pd.DataFrame,
+    max_retries: int = 5,
+    model_cls: type[BaseModel] = OrderRecord,
+    schema_desc: str | None = None,
+    on_event: Callable[[str, str], None] | None = None,
+) -> dict[str, Any]:
     """Run Actor -> Evaluator -> Reflector loop until 100% pass or max_retries reached."""
-    client = genai.Client(api_key=_get_api_key())
+    client = genai.Client(
+        api_key=_get_api_key(),
+        http_options=types.HttpOptions(
+            timeout=90000,
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
+    target_schema = schema_desc if schema_desc else get_schema_description()
     memory: list[str] = []
     history: list[dict[str, Any]] = []
     final_result: dict[str, Any] = {"passed": False, "pass_rate": 0.0, "cleaned_df": None}
     final_code = ""
 
     for attempt in range(1, max_retries + 1):
-        code = generate_cleaning_code(client, raw_df, memory)
-        result = evaluate_script(code, raw_df)
+        _emit(on_event, "actor", f"Attempt {attempt}/{max_retries} — Actor is writing clean_data(df)...")
+        code = generate_cleaning_code(client, raw_df, memory, schema_desc=target_schema)
+
+        _emit(on_event, "evaluator", f"Attempt {attempt}/{max_retries} — Evaluator is validating all rows against target schema...")
+        result = evaluate_script(code, raw_df, model_cls=model_cls)
+
         reflection = ""
         if not result["passed"]:
+            _emit(
+                on_event,
+                "reflector",
+                f"Attempt {attempt}/{max_retries} — Pass rate {result['pass_rate']:.1f}%. Reflector is analyzing errors and updating memory...",
+            )
             reflection = generate_reflection(client, code, result["errors"])
             if reflection:
                 memory.append(f"Attempt {attempt}: {reflection}")
@@ -109,6 +148,11 @@ def run_reflexion_pipeline(raw_df: pd.DataFrame, max_retries: int = 5) -> dict[s
         final_result, final_code = result, code
         if result["passed"]:
             break
+
+    if final_result["passed"]:
+        _emit(on_event, "done", f"Converged to 100.0% pass in {len(history)} attempt(s).")
+    else:
+        _emit(on_event, "done", f"Completed {len(history)} attempt(s) at {final_result['pass_rate']:.1f}% pass rate.")
 
     return {
         "success": bool(final_result["passed"]),

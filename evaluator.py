@@ -7,7 +7,7 @@ import traceback
 from typing import Any
 
 import pandas as pd
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from schema import OrderRecord
 
@@ -43,8 +43,8 @@ def _fail(errors: list[str], total: int = 0, valid: int = 0, df: pd.DataFrame | 
     return {"passed": False, "pass_rate": rate, "total_rows": total, "valid_rows": valid, "errors": errors[:5], "cleaned_df": df}
 
 
-def evaluate_script(code_str: str, raw_df: pd.DataFrame) -> dict[str, Any]:
-    """Execute generated clean_data(df) safely and validate every row against OrderRecord."""
+def evaluate_script(code_str: str, raw_df: pd.DataFrame, model_cls: type[BaseModel] = OrderRecord) -> dict[str, Any]:
+    """Execute generated clean_data(df) safely and validate every row against model_cls."""
     namespace: dict[str, Any] = {"__builtins__": SAFE_BUILTINS, "pd": pd, "re": re, "datetime": datetime, "math": math}
     try:
         exec(_strip_fences(code_str), namespace)
@@ -58,14 +58,14 @@ def evaluate_script(code_str: str, raw_df: pd.DataFrame) -> dict[str, Any]:
     if not isinstance(result_df, pd.DataFrame) or result_df.empty:
         return _fail(["clean_data(df) must return a non-empty pandas DataFrame."])
 
-    expected_cols = list(OrderRecord.model_fields)
+    expected_cols = list(model_cls.model_fields)
     if set(result_df.columns) != set(expected_cols):
         return _fail([f"Column mismatch. Expected {expected_cols}, got {list(result_df.columns)}"], len(result_df), 0, result_df)
 
     valid_rows, errors = 0, []
     for idx, row in enumerate(result_df.to_dict(orient="records"), start=1):
         try:
-            OrderRecord(**row)
+            model_cls(**row)
             valid_rows += 1
         except ValidationError as exc:
             if len(errors) < 5:

@@ -1,15 +1,23 @@
 # SchemaMedic 🩺
 
-A lightweight, self-healing data pipeline agent built on the **Reflexion (NeurIPS 2023)** architecture. SchemaMedic ingests messy vendor CSVs with unannounced column shifts, dirty currency strings, mixed date formats, and malformed fields, then writes, runs, critiques, and repairs its own Python/Pandas cleaning script until 100% of rows pass strict Pydantic v2 validation.
+A self-healing data pipeline agent built on the **Reflexion (NeurIPS 2023)** architecture. SchemaMedic ingests messy vendor CSVs with unannounced column shifts, dirty currency strings, mixed date formats, and malformed fields, then writes, runs, critiques, and repairs its own Python/Pandas cleaning script until 100% of rows pass strict Pydantic v2 validation.
 
-> **Live Demo:** `[Streamlit Community Cloud URL — Deploy at https://share.streamlit.io]`
+> **Live Demo:** [https://schema-medic.streamlit.app/](https://schema-medic.streamlit.app/)
+
+---
+
+## v2 Workflow — 3-Page Interactive Wizard
+
+1. **Page 1 — Overview & Messy Data Upload:** Load built-in messy vendor CSVs from `sample_data/` or drag-and-drop your own file, then inspect or deliberately dirty rows inside an interactive data playground.
+2. **Page 2 — Target Schema & Pipeline Rules:** Choose the default E-Commerce contract (`OrderRecord`), **upload a previously working CSV** to auto-infer column types and constraints (`infer_schema_from_df`), or add/edit columns (`str`, `int`, `float`, `date`, `email`, `category`), `required`, `positive_only`, `allowed_values`, and plain-English pipeline notes.
+3. **Page 3 — Live Healing & Results:** Watch the Actor, Evaluator, and Reflector stream live progress events in real time (`st.status`), inspect telemetry cards, review the Reflexion timeline and Before vs. After tables, and download the cleaned CSV and reusable `clean_data.py`.
 
 ---
 
 ## How It Works (Reflexion Loop)
 
 ```text
-Messy CSV + Target Pydantic Schema
+Messy CSV + Dynamic Target Pydantic Schema (+ Pipeline Notes)
         │
         ▼
 1. Actor (Gemini 3.8 Flash) ──► Generates `def clean_data(df)`
@@ -27,22 +35,22 @@ Messy CSV + Target Pydantic Schema
 ## Tech Stack
 - **Language:** Python 3.10+
 - **Data Processing:** `pandas`
-- **Deterministic Validation:** `pydantic` v2 (`OrderRecord` in `schema.py`)
-- **LLM (Actor & Reflector):** `google-genai` (`gemini-3.8-flash`)
-- **UI & Hosting:** `streamlit` + `python-dotenv`
+- **Deterministic Validation:** `pydantic` v2 (`OrderRecord` + dynamic `create_model` contracts in `schema.py`)
+- **LLM (Actor & Reflector):** `google-genai` (`gemini-3.8-flash` with `503`/`504`/`429` transient fallback)
+- **UI & Hosting:** `streamlit` (3-page wizard + pure-CSS drifting starfield) + `python-dotenv`
 
 ## Project Structure
 
 ```text
 schema-medic/
-├── app.py              # Streamlit UI (upload, live timeline, metrics, downloads)
-├── schema.py           # Strict Target Pydantic v2 schema (OrderRecord)
-├── evaluator.py        # Restricted sandbox runner & row-by-row validator
-├── agent.py            # Reflexion loop: Actor, Reflector & Short-Term Memory
+├── app.py              # 3-page Streamlit wizard, pure-CSS starfield, live feed & downloads
+├── schema.py           # OrderRecord + dynamic schema inference & Pydantic v2 model builder
+├── evaluator.py        # Restricted sandbox runner & row-by-row Pydantic validator
+├── agent.py            # Reflexion loop with custom schema support & on_event live streaming
 ├── sample_data/        # 3 messy demo CSVs for 1-click testing
 ├── requirements.txt    # Runtime dependencies
 ├── .env.example        # Template for GEMINI_API_KEY
-├── BLUEPRINT.md        # Architecture & build specification
+├── BLUEPRINT.md        # Architecture & v2 build specification
 └── AI_LOG.md           # Milestone verification log
 ```
 

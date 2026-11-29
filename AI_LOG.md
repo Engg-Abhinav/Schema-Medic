@@ -72,3 +72,51 @@
   - `AI_LOG.md`
 - **Verification:** Ran `.venv\Scripts\python.exe -m py_compile schema.py evaluator.py agent.py app.py` (exit 0), verified total codebase size (`schema.py`: 49, `evaluator.py`: 79, `agent.py`: 121, `app.py`: 77; **Total: 326 lines** <= 350), and ran `streamlit.testing.v1.AppTest` verifying UI load and full results/metrics/timeline rendering (`PASS | metrics: 4 | dataframes: 2`, zero exceptions or deprecation warnings).
 - **Next Step:** None — all 5 milestones finalized. Ready for `streamlit run app.py` and Streamlit Community Cloud deployment.
+
+---
+
+## v2 Phase 1: Blueprint + Dynamic Schema & Evaluator — [STATUS: FINALIZED]
+- **Date:** 2026-11-29
+- **Summary:** Updated `BLUEPRINT.md` and `AGENTS.md` to document the v2 3-page Streamlit wizard architecture, pure-CSS drifting starfield constraint (banning JS `<canvas>`, `st.components.v1.html`, and `st.iframe`), and relaxed UI line budget for `app.py` while keeping backend modules lean. Upgraded `schema.py` with `get_default_schema_rows`, `infer_schema_from_df`, `build_dynamic_model` (`create_model` with `ConfigDict(extra="forbid", allow_inf_nan=False)` and strict email/ISO date/`positive_only`/`allowed_values` validators), and `build_schema_description`, preserving `OrderRecord` and `get_schema_description()` 100% backward-compatibly. Updated `evaluator.py` `evaluate_script(..., model_cls=OrderRecord)` to validate against any dynamic Pydantic model. Did not touch `agent.py` or `app.py`.
+- **Files Created/Updated:**
+  - `BLUEPRINT.md`
+  - `AGENTS.md`
+  - `schema.py`
+  - `evaluator.py`
+  - `AI_LOG.md`
+- **Verification:**
+  - Ran `.venv\Scripts\python.exe -m py_compile schema.py evaluator.py agent.py app.py` (exit 0).
+  - Ran automated verification script: `CHECK A (Backward Compat): PASS -> 12 / 12`, `CHECK B (Dynamic Inference): PASS`, `CHECK C1 (Dynamic Bad Rows Caught): PASS`, `CHECK C2 (Unexpected Column Caught): PASS`, `CHECK C3 (Valid Dynamic Cleaning 100%): PASS` (`ALL_PHASE1_CHECKS_PASSED`).
+  - Ran `streamlit.testing.v1.AppTest` on `app.py` (`APPTEST_PASS`, zero exceptions).
+- **Next Step:** v2 Phase 2 — Streaming Agent & Dynamic Schema Support (`agent.py`) after user review.
+
+---
+
+## v2 Phase 2: Streaming Agent & Dynamic Schema Support — [STATUS: FINALIZED]
+- **Date:** 2026-11-29
+- **Summary:** Updated `agent.py` to support dynamic Target Schemas and live step-by-step progress callbacks (`on_event`) while keeping `OrderRecord` and `get_schema_description()` 100% backward-compatible. Added `_emit(on_event, stage, message)` emitting `actor`, `evaluator`, `reflector`, and `done` events in real time; updated `generate_cleaning_code(client, raw_df, memory, schema_desc=None)` and `run_reflexion_pipeline(raw_df, max_retries=5, model_cls=OrderRecord, schema_desc=None, on_event=None)` preserving returned keys, `_get_api_key()`, and transient fallback handling (extended to `503`/`504`/`429`/timeout with `HttpOptions(timeout=90000, retry_options=HttpRetryOptions(attempts=1))` so transient 503s fail over cleanly). Did not touch `schema.py`, `evaluator.py`, or `app.py`.
+- **Files Created/Updated:**
+  - `agent.py`
+  - `AI_LOG.md`
+- **Verification:**
+  - Ran `.venv\Scripts\python.exe -m py_compile schema.py evaluator.py agent.py app.py` (exit 0).
+  - Ran unbuffered live CLI verification (`task-110`):
+    - **Case A (Default `OrderRecord` + Live Events on `sample_data/vendor_a_dates_currency.csv`):** `success=True`, `final_pass_rate=100.0`, `attempts=1`, `rows=5`, `stages=['actor', 'evaluator', 'done']`.
+    - **Case B (Custom Inferred 4-Column Schema + Pipeline Notes):** `success=True`, `final_pass_rate=100.0`, `attempts=1`, `rows=4/4`, `stages=['actor', 'evaluator', 'done']`, `ALL_PHASE2_CHECKS_PASSED`.
+  - Ran `streamlit.testing.v1.AppTest` on `app.py` (`APPTEST_PASS`, zero exceptions).
+- **Next Step:** v2 Phase 3 — 3-Page Streamlit Wizard & Pure-CSS Starfield (`app.py`) after user review.
+
+---
+
+## v2 Phase 3: 3-Page Interactive Wizard, Pure-CSS Starfield & Live Streaming — [STATUS: FINALIZED]
+- **Date:** 2026-11-29
+- **Summary:** Upgraded `app.py` to the SchemaMedic v2 3-page interactive wizard (`st.session_state["step"] = 1, 2, 3`) with a glassmorphic 3-step progress bar and a pure-CSS drifting starfield background inside `[data-testid="stAppViewContainer"]` (no JS `<canvas>`, `st.components.v1.html`, `st.iframe`, or `#root` overlays). Page 1 provides overview cards, sample selector, messy CSV uploader, and editable raw data playground; Page 2 provides Default `OrderRecord` preset, Upload Previously Working CSV auto-inference (`infer_schema_from_df`), interactive schema `st.data_editor`, pipeline notes, and retries slider; Page 3 streams live `on_event` Actor/Evaluator/Reflector/Done progress into `st.status`, renders 4 telemetry metric cards, 3 result tabs (`Reflexion Timeline`, `Before vs. After`, `Reusable Script`), and CSV/Python downloads. Updated `README.md` for v2 and live demo URL (`https://schema-medic.streamlit.app/`). Did not modify `schema.py`, `evaluator.py`, or `agent.py`.
+- **Files Created/Updated:**
+  - `app.py`
+  - `README.md`
+  - `AI_LOG.md`
+- **Verification:**
+  - Ran `.venv\Scripts\python.exe -m py_compile schema.py evaluator.py agent.py app.py` (exit 0).
+  - Ran `streamlit.testing.v1.AppTest` across Page 1 → Page 2 → schema/notes editing → Page 3 results → Page 2 navigation (`APPTEST_V2_3PAGE_PASS`, zero exceptions, zero deprecation warnings in `app.py`).
+  - Ran local Streamlit server (`http://localhost:8501`) and verified all 3 pages and live Gemini healing run visually in browser (`Page 1 → Page 2 → Page 3` converged `100.0%` in 1 attempt, starfield clearly visible behind glass cards, zero overlapping or hidden elements).
+- **Next Step:** None — SchemaMedic v2 Phases 1–3 finalized, committed, and pushed to `main`.

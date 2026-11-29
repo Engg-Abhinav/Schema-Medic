@@ -84,8 +84,9 @@ SchemaMedic is a **bounded, self-reflective coding agent** (specifically, a boun
 | **UI & Cloud Hosting** | `streamlit` + Streamlit Community Cloud | Interactive web dashboard and 100% free public hosting |
 
 **Core Constraints:**
-* **Minimalist Codebase:** Keep total Python application code clean, modular, and under **~350 lines** so every module is easy to audit and maintain.
+* **Lean Backend:** Keep core backend modules (`schema.py`, `evaluator.py`, `agent.py`) clean, modular, and readable. The ~350-line budget no longer restricts the v2 multi-page `app.py` UI/CSS.
 * **Zero Over-Engineering:** No external databases, message queues, or heavy agent frameworks.
+* **Pure-CSS Visuals (No JS/Iframe Overlays):** In `app.py`, implement the space/starfield aesthetic using a pure-CSS drifting starfield background. JS `<canvas>` overlays, `st.components.v1.html`, and `st.iframe` are explicitly banned.
 * **Secrets Hygiene:** Never hardcode API keys. Read `GEMINI_API_KEY` from `st.secrets["GEMINI_API_KEY"]` with a fallback to `os.getenv("GEMINI_API_KEY")` for local runs.
 
 ---
@@ -112,16 +113,20 @@ schema-medic/
 
 ## 7. Detailed Module Specifications
 
-### 7.1 `schema.py` — Target Schema
-Defines the strict output contract using Pydantic (`BaseModel`).
-* **Default Domain:** E-Commerce Orders (`OrderRecord`)
-* **Fields & Rules:**
+### 7.1 `schema.py` — Target Schema (Static Default + Dynamic Contracts)
+Defines strict output contracts using Pydantic v2 (`BaseModel` and `create_model`).
+* **Default Domain (`OrderRecord`, backward-compatible):**
   * `order_id: str` — Non-empty, trimmed string identifier.
   * `customer_email: str` — Valid, lowercase email format (trimmed).
   * `order_date: datetime.date` — Standardized ISO date (`YYYY-MM-DD`).
   * `amount_usd: float` — Positive numeric value (`> 0`).
   * `status: Literal["pending", "completed", "cancelled", "refunded"]` — Strictly normalized lowercase status.
-* **Helper Function:** Expose a helper (e.g., `get_schema_description()`) that returns the JSON schema or field rules cleanly for the Actor prompt.
+  * `get_schema_description()` returns the `OrderRecord` rules and JSON schema for Actor prompts.
+* **Dynamic Schema Engine (v2):**
+  * `get_default_schema_rows() -> list[dict]` — Returns `OrderRecord` fields as editable schema row dicts (`column`, `type`, `required`, `positive_only`, `allowed_values`).
+  * `infer_schema_from_df(df: pd.DataFrame) -> list[dict]` — Inspects a previously working CSV and infers each column's `type` (`str`, `int`, `float`, `date`, `email`, `category`), `required`, `positive_only` (numeric columns with all values `> 0`), and `allowed_values` (comma-separated values for low-cardinality category columns).
+  * `build_dynamic_model(schema_rows: list[dict]) -> type[BaseModel]` — Builds a strict Pydantic v2 model via `create_model` with `ConfigDict(extra="forbid", allow_inf_nan=False)` and strict validators for email, ISO date, `positive_only`, and `allowed_values`.
+  * `build_schema_description(schema_rows: list[dict], pipeline_notes: str = "") -> str` — Generates a clear Target Schema contract string (plus optional pipeline notes) for the LLM Actor.
 
 ### 7.2 `sample_data/` — Messy Test Suite
 Provide 3–5 small, realistic messy CSV files (10–25 rows each) so visitors can test the live app in one click:
@@ -130,14 +135,14 @@ Provide 3–5 small, realistic messy CSV files (10–25 rows each) so visitors c
 3. `vendor_c_combined_chaos.csv` — Combines renamed columns, mixed date formats, stringified numbers with commas, and dirty text fields to reliably trigger 1–2 self-reflection cycles.
 
 ### 7.3 `evaluator.py` — Deterministic Sandbox & Validator
-* **Input:** Raw `pd.DataFrame` (passed as a `.copy()` so the original stays untouched) and generated Python code string defining `clean_data(df)`.
+* **Input:** Raw `pd.DataFrame` (passed as a `.copy()` so the original stays untouched), generated Python code string defining `clean_data(df)`, and `model_cls: type[BaseModel] = OrderRecord`.
 * **Safe Execution:**
   * Strip markdown code fences if present.
   * Execute the code in a restricted namespace containing only safe standard modules (`pd`, `re`, `datetime`, `math`, safe built-ins) and invoke `clean_data(df_copy)`.
   * Catch any syntax or runtime exceptions and return the exact traceback.
 * **Row-by-Row Validation:**
-  * Verify the returned object is a non-empty `pd.DataFrame` with expected columns.
-  * Validate every row against `OrderRecord`.
+  * Verify the returned object is a non-empty `pd.DataFrame` with expected columns matching `model_cls.model_fields`.
+  * Validate every row against `model_cls` (`OrderRecord` by default, or any dynamic model from `build_dynamic_model`).
 * **Structured Output (`EvaluationResult`):**
   * `passed: bool` (`True` only if runtime succeeded AND `pass_rate == 100.0`)
   * `pass_rate: float` (`valid_rows / total_rows * 100`)
@@ -148,31 +153,30 @@ Provide 3–5 small, realistic messy CSV files (10–25 rows each) so visitors c
 ### 7.4 `agent.py` — Reflexion Loop (Actor + Reflector + Memory)
 * **Model:** `gemini-3.8-flash` via `google-genai`.
 * **Actor (`generate_cleaning_code`):**
-  * Inputs: Target schema description, column list + first 5 rows of messy CSV, and accumulated `memory` lessons.
+  * Inputs: Target schema description (default or dynamic `build_schema_description`), column list + first 5 rows of messy CSV, and accumulated `memory` lessons.
   * Output constraint: Return *only* valid Python code defining `def clean_data(df: pd.DataFrame) -> pd.DataFrame:`.
 * **Reflector (`generate_reflection`):**
   * Triggered only when `evaluator.py` reports `passed == False`.
   * Inputs: The failed `clean_data(df)` code + exact `errors` from the Evaluator.
   * Output constraint: Return a concise **1–2 sentence actionable rule** describing the root cause and how to fix it on the next attempt.
-* **Loop Controller (`run_reflexion_pipeline`):**
+* **Loop Controller (`run_reflexion_pipeline` + v2 streaming updates):**
   * Maintains `memory: list[str]` and `history: list[dict]` (storing attempt number, code, pass rate, errors, and reflection lesson).
   * Runs up to `max_retries` (default `5`, configurable `3–5`), stopping immediately once `pass_rate == 100.0`.
+  * Supports streaming/callback updates and custom `schema_rows` / `pipeline_notes` (Phase 2).
   * Returns the full run trace, final cleaned DataFrame, final script, and summary metrics (`first_attempt_pass_rate`, `final_pass_rate`, `retries_used`).
 
-### 7.5 `app.py` — Streamlit UI & Accuracy Dashboard
-* **Input Section:** File uploader (`.csv`) + dropdown selector to load built-in files from `sample_data/` + raw data preview table + expandable Target Schema viewer.
-* **Execution Controls:** Primary **"Run SchemaMedic Agent"** button and configurable max retries slider (`3–5`).
-* **Live Attempt Timeline:** Renders each iteration clearly:
-  * `Attempt N` → Pass Rate badge → Generated Code (expandable) → Exact Errors (if failed) → **Self-Reflection Lesson added to Memory**.
-* **Metrics Cards:**
-  * First-Attempt Pass Rate (%)
-  * Final Pass Rate (%)
-  * Total Retries Used
-  * Total Rows Cleaned
-* **Outputs & Downloads:**
-  * Preview of the 100% validated output DataFrame.
-  * **Download Clean CSV** button.
-  * **Download Reusable Python Script (`clean_data.py`)** button.
+### 7.5 `app.py` — v2 3-Page Streamlit Wizard & Pure-CSS Starfield UI
+* **Visual Layer:** Pure-CSS drifting starfield background and frosted glass cards. JS `<canvas>` overlays, `st.components.v1.html`, and `st.iframe` are explicitly banned.
+* **Page 1 — Overview & Messy CSV Upload:**
+  * Project overview, Reflexion loop explanation, sample dataset selector (`sample_data/`), messy CSV uploader, and interactive raw data preview/editor.
+* **Page 2 — Target Schema & Pipeline Notes:**
+  * Choose target schema via:
+    1. Default `OrderRecord` preset,
+    2. Uploading a previously working CSV (`infer_schema_from_df`), or
+    3. Interactive schema editor (`column`, `type`, `required`, `positive_only`, `allowed_values`) + custom `pipeline_notes` text area.
+* **Page 3 — Live Streaming Progress & Results:**
+  * Execution controls (run button, max retries `3–5`) and live streaming attempt timeline (`Attempt N` → Pass Rate badge → Generated Code → Exact Errors → **Memory Lesson**).
+  * Telemetry cards (`First-Attempt Pass Rate`, `Final Pass Rate`, `Retries Used`, `Rows Cleaned`), Before vs. After DataFrames, and download buttons for Clean CSV + `clean_data.py`.
 
 ---
 
@@ -204,3 +208,13 @@ Deploying to a permanent public URL costs **$0** and takes ~5 minutes:
      ```
    * Click **Deploy**.
 5. **Live URL & Sleep Behavior:** Within ~2 minutes, your app goes live at `https://<app-name>.streamlit.app`. Note that free-tier apps sleep after 12 hours of inactivity; any visitor can wake the app in 30–60 seconds by clicking the **"Yes, get this app back up!"** prompt without needing an account.
+
+---
+
+## 10. v2 Upgrade Plan (3 Strict Phases)
+
+After completing Steps 1–5 (v1 baseline), SchemaMedic is upgraded to v2 across 3 strict, sequentially verified phases logged in `AI_LOG.md`:
+
+1. **Phase 1 — Blueprint + Dynamic Schema & Evaluator:** Update `BLUEPRINT.md` and `AGENTS.md` for v2; add `get_default_schema_rows`, `infer_schema_from_df`, `build_dynamic_model`, and `build_schema_description` in `schema.py` (preserving `OrderRecord` and `get_schema_description()`); update `evaluate_script(..., model_cls=OrderRecord)` in `evaluator.py`.
+2. **Phase 2 — Streaming Agent & Dynamic Schema Support:** Update `agent.py` to accept dynamic schema contracts (`schema_rows`, `pipeline_notes`) and emit live streaming progress updates to the UI.
+3. **Phase 3 — 3-Page Streamlit Wizard & Pure-CSS Starfield:** Upgrade `app.py` to the 3-page wizard (Page 1: Overview & Messy CSV Upload → Page 2: Target Schema via default `OrderRecord`, working CSV upload, or interactive schema editor + pipeline notes → Page 3: Live streaming progress & results) with a pure-CSS drifting starfield background (no JS `<canvas>`, `st.components.v1.html`, or `st.iframe`).
