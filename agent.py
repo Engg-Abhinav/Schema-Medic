@@ -21,10 +21,8 @@ from schema import OrderRecord, get_schema_description
 MODEL_NAME = "gemini-3.8-flash"
 FALLBACK_MODELS = (MODEL_NAME, "gemini-3.6-flash", "gemini-3.5-flash")
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_PRIMARY_MODEL = "llama-3.3-70b-versatile"
+GROQ_PRIMARY_MODEL = "openai/gpt-oss-120b"
 GROQ_FALLBACK_MODELS = (
-    "llama-3.1-8b-instant",
-    "openai/gpt-oss-120b",
     "qwen/qwen3.8-27b",
     "openai/gpt-oss-20b",
 )
