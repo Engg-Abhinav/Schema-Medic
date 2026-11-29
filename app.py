@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 from agent import run_reflexion_pipeline
 from schema import get_schema_description
@@ -14,8 +13,8 @@ st.set_page_config(page_title="SchemaMedic — Self-Healing Data Agent", page_ic
 
 CUSTOM_CSS = """
 <style>
-  html, body {
-    background-color: #060B19 !important;
+  html {
+    background: #060B19 !important;
     background-image:
       radial-gradient(circle at 15% 18%, rgba(16, 185, 129, 0.16), transparent 40%),
       radial-gradient(circle at 85% 14%, rgba(6, 182, 212, 0.16), transparent 42%),
@@ -29,18 +28,19 @@ CUSTOM_CSS = """
     0% { background-position: 0% 0%, 100% 0%, 50% 100%; }
     100% { background-position: 20% 15%, 80% 25%, 40% 80%; }
   }
-  [data-testid="stAppViewContainer"], .stApp, [data-testid="stHeader"] {
+  body, #root, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
     background: transparent !important;
   }
-  #root, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
-    position: relative;
-    z-index: 1;
+  #root {
+    position: relative !important;
+    z-index: 1 !important;
   }
   #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
     visibility: hidden; height: 0; overflow: hidden;
   }
   [data-testid="stSidebar"], section[data-testid="stSidebar"] {
-    z-index: 2;
+    position: relative !important;
+    z-index: 2 !important;
     background: rgba(15, 23, 42, 0.78) !important;
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
@@ -122,6 +122,28 @@ PARTICLE_CANVAS_JS = """
   try {
     const doc = window.parent.document;
     const win = window.parent;
+    const STYLE_ID = "schemamedic-layer-fix";
+    let layerStyle = doc.getElementById(STYLE_ID);
+    if (!layerStyle) {
+      layerStyle = doc.createElement("style");
+      layerStyle.id = STYLE_ID;
+      doc.head.appendChild(layerStyle);
+    }
+    layerStyle.textContent = `
+      html {
+        background: #060B19 !important;
+        background-image:
+          radial-gradient(circle at 15% 18%, rgba(16, 185, 129, 0.16), transparent 40%),
+          radial-gradient(circle at 85% 14%, rgba(6, 182, 212, 0.16), transparent 42%),
+          radial-gradient(circle at 52% 86%, rgba(59, 130, 246, 0.12), transparent 46%) !important;
+        background-size: 140% 140% !important;
+        background-attachment: fixed !important;
+      }
+      body, #root, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] { background: transparent !important; }
+      #root { position: relative !important; z-index: 1 !important; }
+      [data-testid="stSidebar"] { position: relative !important; z-index: 2 !important; }
+    `;
+
     const CANVAS_ID = "schemamedic-constellation-canvas";
     if (doc.getElementById(CANVAS_ID)) return;
 
@@ -227,7 +249,7 @@ PARTICLE_CANVAS_JS = """
 """
 
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
-components.html(PARTICLE_CANVAS_JS, height=0)
+st.iframe(PARTICLE_CANVAS_JS, height=1)
 
 st.markdown(
     """
